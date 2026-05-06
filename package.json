@@ -1,6 +1,6 @@
 {
   "name": "medusa-plugin-product-description",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Medusa v2 plugin to generate AI-powered product descriptions via OpenRouter.",
   "author": "Medusa Plugin Developer",
   "license": "MIT",

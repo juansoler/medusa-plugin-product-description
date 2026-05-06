@@ -1,17 +1,19 @@
 # medusa-plugin-product-description
 
-AI-powered product description generator plugin for [MedusaJS v2](https://medusajs.com/).
+AI-powered product & category description generator plugin for [MedusaJS v2](https://medusajs.com/).
 
-This plugin adds an admin UI page **"Generar Descripción con IA"** that uses AI (via [OpenRouter](https://openrouter.ai/)) to generate SEO-optimized product descriptions in Spanish. Generated descriptions can be saved directly to the product and the storefront cache can be revalidated.
+This plugin uses AI (via [OpenRouter](https://openrouter.ai/)) to generate SEO-optimized descriptions for **products and categories** in Spanish. It adds widgets on the product and category detail pages, plus a dedicated admin page for batch operations and cache management.
 
 ## Features
 
-- Admin UI route: **"IA Descripciones"** with a dedicated page to generate descriptions
-- AI generation via **OpenRouter** (OpenAI-compatible API, supports any model including Google Gemini, GPT, Claude, etc.)
-- Configurable prompt via environment variables
-- Save generated description directly to the product
-- Optional storefront cache revalidation (Next.js ISR compatible)
-- Append *"Descripción actualizada el DD/MM/AAAA"* date stamp
+- **Product detail widget**: "Generar Descripcion con IA" button directly on the product edit page
+- **Category detail widget**: "Generar Descripcion de Categoria con IA" button directly on the category edit page
+- **Admin page "IA Descripciones"**: individual generation for products and categories, batch generation of ALL products/categories, and cache revalidation
+- AI generation via **OpenRouter** (OpenAI-compatible API, supports any model: Google Gemini, GPT, Claude, etc.)
+- Configurable prompts via environment variables
+- Automatic date stamp: *"Descripcion actualizada el DD/MM/AAAA"*
+- Server-side cache revalidation via `STOREFRONT_URL`
+- Batch operations with progress bar and cost warning
 - Zero hardcoded URLs — works on any Medusa installation
 
 ## Prerequisites
@@ -37,7 +39,9 @@ OPENROUTER_API_KEY=sk-or-v1-your-key-here
 OPENROUTER_MODEL=google/gemma-3-12b-it:free
 OPENROUTER_SITE_URL=https://your-store.com
 OPENROUTER_APP_NAME=Your Store Admin
-AI_DESCRIPTION_PROMPT=Genera una descripcion atractiva, natural y optimizada para SEO sobre el producto "{productTitle}". Debe parecer redactada por un humano y no mostrar rastros de IA. Incluye iconos emoji de forma moderada y utiliza formato en Markdown. La descripcion debe estar lista para publicarse directamente, sin frases introductorias, anotaciones ni indicaciones. 90-140 palabras.
+STOREFRONT_URL=https://your-storefront.com
+AI_DESCRIPTION_PROMPT=Genera una descripcion atractiva, natural y optimizada para SEO sobre el producto "{productTitle}". ...
+AI_CATEGORY_PROMPT=Escribe una descripcion breve, natural y optimizada para SEO en Markdown sobre la categoria **{categoryName}**. ...
 ```
 
 | Variable | Required | Default | Description |
@@ -46,9 +50,11 @@ AI_DESCRIPTION_PROMPT=Genera una descripcion atractiva, natural y optimizada par
 | `OPENROUTER_MODEL` | No | `google/gemma-3-12b-it:free` | Model to use. [Browse models](https://openrouter.ai/models) |
 | `OPENROUTER_SITE_URL` | No | — | Your site URL (sent as `HTTP-Referer` header) |
 | `OPENROUTER_APP_NAME` | No | `Medusa Admin` | Your app name (sent as `X-Title` header) |
-| `AI_DESCRIPTION_PROMPT` | No | Default prompt (see below) | Prompt template. Use `{productTitle}` as placeholder |
+| `STOREFRONT_URL` | No | — | Your storefront base URL for cache revalidation (e.g. `https://tustore.com`) |
+| `AI_DESCRIPTION_PROMPT` | No | Default prompt (see below) | Prompt template for products. Use `{productTitle}` as placeholder |
+| `AI_CATEGORY_PROMPT` | No | Default prompt (see below) | Prompt template for categories. Use `{categoryName}` as placeholder |
 
-**Default prompt:**
+**Default product prompt:**
 
 ```
 Genera una descripcion atractiva, natural y optimizada para SEO sobre el producto "{productTitle}".
@@ -57,6 +63,18 @@ Incluye iconos emoji de forma moderada y utiliza formato en Markdown.
 
 La descripcion debe estar lista para publicarse directamente, sin frases introductorias, anotaciones ni indicaciones.
 90-140 palabras.
+```
+
+**Default category prompt:**
+
+```
+Escribe una descripcion breve, natural y optimizada para SEO en Markdown sobre la categoria **{categoryName}**.
+Incluye 2-4 emojis pertinentes (sin abusar).
+
+Requisitos:
+- 90-140 palabras.
+- Tono cercano, profesional y claro.
+- Nada de instrucciones meta ni disculpas; texto final listo para publicar.
 ```
 
 ### 2. Medusa Configuration
@@ -78,25 +96,32 @@ export default defineConfig({
 
 ## Usage
 
-1. Start your Medusa admin panel
-2. In the sidebar, navigate to **IA Descripciones** (under the Extensions section)
-3. Enter a **Product ID** (e.g. `prod_01JABC...`) and click **Obtener** to load the product
-4. The product title and current description will appear
-5. Click **Generar con IA** to generate an AI-powered description
-6. Edit the description in the textarea if needed
-7. Click **Guardar** to save the description to the product
+### Widgets (recommended)
 
-### Cache Revalidation (Optional)
+The plugin injects widgets directly into the Medusa admin:
 
-If your storefront supports cache revalidation (e.g. Next.js ISR with a `/api/revalidate` endpoint):
+- **Product detail page** (`/app/products/:id`): A "Generar Descripcion con IA" section appears below the product details. Generate, edit, save, and revalidate — all without leaving the page.
+- **Category detail page** (`/app/categories/:id`): Same widget for categories, with sibling category context for better AI results.
 
-1. Expand the **Herramientas de Caché** section
-2. Enter your revalidation URL, e.g. `https://your-storefront.com/api/revalidate?tags=products`
-3. The URL is saved in your browser's localStorage
-4. When a URL is configured, the **Guardar** button also triggers cache revalidation
-5. Click **Revalidar caché del frontend** to manually revalidate at any time
+### Admin Page: IA Descripciones
 
-### Example Next.js Revalidation Endpoint
+Navigate to **IA Descripciones** in the sidebar for advanced operations:
+
+**Individual generation:**
+- Enter a product or category ID, load it, generate a description, edit and save.
+
+**Batch generation:**
+- Generate descriptions for **ALL products** or **ALL categories** in one go.
+- A progress bar shows real-time status.
+- ⚠️ **Warning**: This calls the OpenRouter API for every entity. Use with caution — it may consume significant API credits.
+
+**Cache management:**
+- Revalidate products cache, categories cache, or both at once.
+- Requires `STOREFRONT_URL` environment variable pointing to your storefront.
+
+### Next.js Revalidation Endpoint
+
+If you're using a Next.js storefront, this plugin calls `{STOREFRONT_URL}/api/revalidate?tags=...` to revalidate the ISR cache. Add this endpoint:
 
 ```ts
 // frontend/src/app/api/revalidate/route.ts
@@ -110,29 +135,52 @@ export async function GET(request: NextRequest) {
 }
 ```
 
-## API Endpoint
+## API Endpoints
 
-The plugin registers a `POST` endpoint at:
+### `POST /admin/ai-description`
 
+Generate a product description.
+
+**Request:**
+```json
+{ "productId": "prod_01JABC...", "productTitle": "Paracetamol 650mg" }
 ```
-POST /admin/ai-description
+
+**Response:**
+```json
+{ "description": "## Paracetamol 650mg\n\nAlivia el dolor y la fiebre con..." }
 ```
 
-**Request body:**
+### `POST /admin/ai-category-description`
 
+Generate a category description. Optionally include sibling category names for context.
+
+**Request:**
 ```json
 {
-  "productId": "prod_01JABC...",
-  "productTitle": "Paracetamol 650mg"
+  "categoryId": "pcat_01JABC...",
+  "categoryName": "Analgesicos",
+  "relatedCategories": ["Antiinflamatorios", "Antigripales"]
 }
 ```
 
 **Response:**
-
 ```json
-{
-  "description": "## Paracetamol 650mg\n\nAlivia el dolor y la fiebre con..."
-}
+{ "description": "## Analgesicos\n\nEncuentra los mejores analgesicos..." }
+```
+
+### `POST /admin/revalidate-cache`
+
+Trigger cache revalidation on the storefront. Requires `STOREFRONT_URL` environment variable.
+
+**Request:**
+```json
+{ "tags": "products" }
+```
+
+**Response:**
+```json
+{ "revalidated": true, "tags": "products" }
 ```
 
 ## Development
