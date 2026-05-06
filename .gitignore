@@ -1,0 +1,9 @@
+node_modules/
+.medusa/server/
+.medusa/admin/
+.cache
+dist/
+.env
+.env.local
+.env.*.local
+*.log
